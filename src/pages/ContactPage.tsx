@@ -1,4 +1,87 @@
+import { useState, useRef } from 'react'
+import type { FormEvent } from 'react'
+import { Turnstile } from '@marsidev/react-turnstile'
+import type { TurnstileInstance } from '@marsidev/react-turnstile'
+
 function ContactPage() {
+  const [formData, setFormData] = useState({
+    name: '',
+    email: '',
+    subject: '',
+    message: '',
+  })
+
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const turnstileRef = useRef<TurnstileInstance>(null)
+  const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY
+
+  const [status, setStatus] = useState<
+    'idle' | 'success' | 'error'
+  >('idle')
+
+  const [statusMessage, setStatusMessage] = useState('')
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+
+    if (isSubmitting) return
+
+    if (!turnstileToken) {
+      setStatus('error')
+      setStatusMessage('Lütfen güvenlik doğrulamasını tamamlayınız.')
+      return
+    }
+
+    setIsSubmitting(true)
+    setStatus('idle')
+    setStatusMessage('')
+
+    try {
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ...formData,
+          turnstileToken,
+        }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || 'Mesajınız gönderilemedi.'
+        )
+      }
+
+      setStatus('success')
+      setStatusMessage(
+        'Mesajınız başarıyla gönderildi. İlginiz için teşekkür ederiz.'
+      )
+
+      setFormData({
+        name: '',
+        email: '',
+        subject: '',
+        message: '',
+      })
+    } catch (error) {
+      setStatus('error')
+      setStatusMessage(
+        error instanceof Error
+          ? error.message
+          : 'Bir hata oluştu. Lütfen tekrar deneyiniz.'
+      )
+    } finally {
+      setTurnstileToken('')
+      turnstileRef.current?.reset()
+      setIsSubmitting(false)
+    }
+  }
+
   return (
     <main className="bg-white">
 
@@ -94,10 +177,12 @@ function ContactPage() {
                     E-posta
                   </h3>
 
-                  <p className="mt-2 text-sm leading-7 text-gray-600">
-                    Kurumsal e-posta adresimiz yakında
-                    burada paylaşılacaktır.
-                  </p>
+                  <a
+                    href="mailto:info@entirlojistik.com"
+                    className="mt-2 inline-block text-sm leading-7 text-brand hover:underline"
+                  >
+                    info@entirlojistik.com
+                  </a>
                 </div>
               </div>
             </div>
@@ -141,11 +226,12 @@ function ContactPage() {
               </h2>
 
               <p className="mt-3 text-sm leading-7 text-gray-600">
-                Mesaj gönderme özelliğimiz yakında kullanıma açılacaktır.
+                Aşağıdaki formu doldurarak bizimle iletişime geçebilirsiniz.
               </p>
             </div>
 
-            <form className="space-y-6">
+            <form onSubmit={handleSubmit} className="space-y-6">
+
               {/* NAME */}
               <div>
                 <label
@@ -157,11 +243,18 @@ function ContactPage() {
 
                 <input
                   id="contact-name"
+                  name="name"
                   type="text"
                   placeholder="Adınız Soyadınız"
                   autoComplete="name"
-                  disabled
-                  className="w-full rounded-xl border border-border-soft bg-white px-4 py-3.5 text-base text-gray-900 outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                  value={formData.name}
+                  onChange={(e) =>
+                    setFormData({ ...formData, name: e.target.value })
+                  }
+                  required
+                  maxLength={100}
+                  disabled={isSubmitting}
+                  className="w-full rounded-xl border border-border-soft bg-white px-4 py-3.5 text-base text-gray-900 outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
 
@@ -176,11 +269,18 @@ function ContactPage() {
 
                 <input
                   id="contact-email"
+                  name="email"
                   type="email"
                   placeholder="ornek@eposta.com"
                   autoComplete="email"
-                  disabled
-                  className="w-full rounded-xl border border-border-soft bg-white px-4 py-3.5 text-base text-gray-900 outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                  value={formData.email}
+                  onChange={(e) =>
+                    setFormData({ ...formData, email: e.target.value })
+                  }
+                  required
+                  maxLength={254}
+                  disabled={isSubmitting}
+                  className="w-full rounded-xl border border-border-soft bg-white px-4 py-3.5 text-base text-gray-900 outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
 
@@ -195,10 +295,17 @@ function ContactPage() {
 
                 <input
                   id="contact-subject"
+                  name="subject"
                   type="text"
                   placeholder="Mesajınızın konusu"
-                  disabled
-                  className="w-full rounded-xl border border-border-soft bg-white px-4 py-3.5 text-base text-gray-900 outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                  value={formData.subject}
+                  onChange={(e) =>
+                    setFormData({ ...formData, subject: e.target.value })
+                  }
+                  required
+                  maxLength={150}
+                  disabled={isSubmitting}
+                  className="w-full rounded-xl border border-border-soft bg-white px-4 py-3.5 text-base text-gray-900 outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
 
@@ -213,26 +320,77 @@ function ContactPage() {
 
                 <textarea
                   id="contact-message"
+                  name="message"
                   rows={5}
                   placeholder="Mesajınızı buraya yazabilirsiniz..."
-                  disabled
-                  className="w-full resize-none rounded-xl border border-border-soft bg-white px-4 py-3.5 text-base text-gray-900 outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                  value={formData.message}
+                  onChange={(e) =>
+                    setFormData({ ...formData, message: e.target.value })
+                  }
+                  required
+                  maxLength={5000}
+                  disabled={isSubmitting}
+                  className="w-full resize-none rounded-xl border border-border-soft bg-white px-4 py-3.5 text-base text-gray-900 outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60"
                 />
+              </div>
+
+              {/* TURNSTILE SECURITY VERIFICATION */}
+              <div className="flex justify-center">
+                {turnstileSiteKey ? (
+                  <Turnstile
+                    ref={turnstileRef}
+                    siteKey={turnstileSiteKey}
+                    onSuccess={(token) => {
+                      setTurnstileToken(token)
+                    }}
+                    onExpire={() => {
+                      setTurnstileToken('')
+                      turnstileRef.current?.reset()
+                    }}
+                    onError={() => {
+                      setTurnstileToken('')
+                    }}
+                    options={{
+                      theme: 'light',
+                      size: 'flexible',
+                      language: 'tr',
+                      appearance: 'interaction-only',
+                    }}
+                  />
+                ) : (
+                  <p role="alert" className="text-sm text-red-600">
+                    Güvenlik doğrulaması şu anda kullanılamıyor.
+                  </p>
+                )}
               </div>
 
               {/* SUBMIT */}
               <button
-                type="button"
-                disabled
-                className="inline-flex min-h-12 w-full cursor-not-allowed items-center justify-center gap-3 rounded-full bg-brand px-8 py-4 text-sm font-semibold text-white opacity-60"
+                type="submit"
+                disabled={isSubmitting || !turnstileToken}
+                className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-full bg-brand px-8 py-4 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Mesaj Gönder
-                <span aria-hidden="true">→</span>
+                {isSubmitting ? 'Gönderiliyor...' : 'Mesaj Gönder'}
+
+                {!isSubmitting && (
+                  <span aria-hidden="true">→</span>
+                )}
               </button>
 
-              <p className="text-center text-xs leading-6 text-gray-500">
-                İletişim formumuz henüz aktif değildir.
-              </p>
+              {/* STATUS MESSAGE */}
+              {status !== 'idle' && (
+                <div
+                  role={status === 'error' ? 'alert' : 'status'}
+                  className={`rounded-xl border px-4 py-3 text-sm leading-6 ${
+                    status === 'success'
+                      ? 'border-green-200 bg-green-50 text-green-800'
+                      : 'border-red-200 bg-red-50 text-red-800'
+                  }`}
+                >
+                  {statusMessage}
+                </div>
+              )}
+
             </form>
           </div>
         </div>
